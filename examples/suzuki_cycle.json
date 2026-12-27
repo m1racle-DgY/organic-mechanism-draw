@@ -1,0 +1,241 @@
+{
+  "layout": "cycle",
+  "name": "suzuki_miyaura_cycle",
+  "radius": 108,
+  "cx": 250,
+  "cy": 170,
+  "direction": "cw",
+  "cycle_nodes": [
+    {
+      "id": "Pd0",
+      "angle_deg": -90,
+      "label": [
+        {
+          "t": "Pd(0)L_{2}",
+          "c": "black"
+        }
+      ]
+    },
+    {
+      "id": "OxAdd",
+      "angle_deg": 0,
+      "nodes": [
+        {
+          "id": "pd",
+          "dx": 0,
+          "dy": 0,
+          "label": "Pd(II)L_{2}"
+        },
+        {
+          "id": "r1",
+          "dx": 0,
+          "dy": -24,
+          "label": [
+            {
+              "t": "R^{1}",
+              "c": "blue"
+            }
+          ]
+        },
+        {
+          "id": "x",
+          "dx": 0,
+          "dy": 24,
+          "label": [
+            {
+              "t": "X",
+              "c": "red"
+            }
+          ]
+        }
+      ],
+      "bonds": [
+        [
+          "pd",
+          "r1",
+          1
+        ],
+        [
+          "pd",
+          "x",
+          1
+        ]
+      ]
+    },
+    {
+      "id": "Transmet",
+      "angle_deg": 90,
+      "nodes": [
+        {
+          "id": "pd",
+          "dx": 0,
+          "dy": 0,
+          "label": "Pd(II)L_{2}"
+        },
+        {
+          "id": "r1",
+          "dx": -34,
+          "dy": 0,
+          "label": [
+            {
+              "t": "R^{1}",
+              "c": "blue"
+            }
+          ]
+        },
+        {
+          "id": "r2",
+          "dx": 34,
+          "dy": 0,
+          "label": [
+            {
+              "t": "R^{2}",
+              "c": "green"
+            }
+          ]
+        }
+      ],
+      "bonds": [
+        [
+          "pd",
+          "r1",
+          1
+        ],
+        [
+          "pd",
+          "r2",
+          1
+        ]
+      ]
+    }
+  ],
+  "extra_species": [
+    {
+      "id": "ArX",
+      "dx": 96,
+      "dy": -118,
+      "label": [
+        {
+          "t": "R^{1}",
+          "c": "blue"
+        },
+        {
+          "t": "–",
+          "c": "black"
+        },
+        {
+          "t": "X",
+          "c": "red"
+        }
+      ]
+    },
+    {
+      "id": "Borate",
+      "dx": 166,
+      "dy": 62,
+      "label": [
+        {
+          "t": "R^{2}",
+          "c": "green"
+        },
+        {
+          "t": "–B(OH)_{2} + Base",
+          "c": "black"
+        }
+      ]
+    },
+    {
+      "id": "Byprod",
+      "dx": 114,
+      "dy": 128,
+      "label": [
+        {
+          "t": "Base–B(OH)_{2}",
+          "c": "black"
+        },
+        {
+          "t": "X",
+          "c": "red"
+        }
+      ]
+    },
+    {
+      "id": "Prod",
+      "dx": -168,
+      "dy": -22,
+      "box": true,
+      "label": [
+        {
+          "t": "R^{1}",
+          "c": "blue"
+        },
+        {
+          "t": "–",
+          "c": "black"
+        },
+        {
+          "t": "R^{2}",
+          "c": "green"
+        }
+      ]
+    }
+  ],
+  "main_arcs": [
+    {
+      "start_deg": -70,
+      "end_deg": -22
+    },
+    {
+      "start_deg": 22,
+      "end_deg": 56
+    },
+    {
+      "start_deg": 124,
+      "end_deg": -110
+    }
+  ],
+  "side_arrows": [
+    {
+      "kind": "tangent_entry",
+      "merge_deg": -45,
+      "side": "out",
+      "r": 26,
+      "span_deg": 95
+    },
+    {
+      "kind": "tangent_u",
+      "touch_deg": 45,
+      "side": "out",
+      "r": 28,
+      "span_in_deg": 75,
+      "span_out_deg": 75
+    },
+    {
+      "kind": "tangent_exit",
+      "split_deg": 180,
+      "side": "out",
+      "r": 26,
+      "span_deg": 95
+    }
+  ],
+  "labels": [
+    {
+      "dx": 52,
+      "dy": -52,
+      "text": "Oxidative\naddition",
+      "size": 9.0
+    },
+    {
+      "dx": 50,
+      "dy": 52,
+      "text": "Trans-\nmetallation",
+      "size": 9.0
+    },
+    {
+      "dx": -56,
+      "dy": 4,
+      "text": "Reductive\nelimination",
+      "size": 9.0
+    }
+  ]
+}

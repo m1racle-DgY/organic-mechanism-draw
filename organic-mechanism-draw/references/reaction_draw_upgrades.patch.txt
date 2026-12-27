@@ -1,0 +1,267 @@
+diff --git a/skills/reaction-draw/scripts/layout.py b/skills/reaction-draw/scripts/layout.py
+index 4b051c7..7b51f18 100644
+--- a/skills/reaction-draw/scripts/layout.py
++++ b/skills/reaction-draw/scripts/layout.py
+@@ -949,8 +949,14 @@ class Layout(object):
+                 out += 1.0 if mirrored else deg / 180.0
+             return out
+         kept = cost(turn(0.0, 1))
++        has_45 = any(
++            self.sp[sid].get('geometry')
++            or (not six_rings(self.mol[sid]) and any(len(r) in (4, 5) for r in small_rings(self.mol[sid], largest=5)))
++            for sid in sids
++        )
++        step_deg = 90 if has_45 else int(HAND_STEP)
+         best = min((cost(turn(rot, f)), rot != 0 or f != 1, rot, f) for f in ((1, -1) if mirror_ok else (1,))
+-                   for rot in range(0, 360, int(HAND_STEP)))
++                   for rot in range(0, 360, step_deg))
+         if best[0] > kept - ORIENT_WHOLE_GAIN:
+             return
+         go = turn(best[2], best[3])
+@@ -1284,6 +1290,11 @@ class Layout(object):
+             ca = tuple(sum(shape[m][k] for m in keys) / len(keys) for k in (0, 1)) if keys else (0.0, 0.0)
+             cb = tuple(sum(target[m][k] for m in keys) / len(keys) for k in (0, 1)) if keys else (0.0, 0.0)
+             return {m: (x - ca[0] + cb[0], y - ca[1] + cb[1]) for m, (x, y) in shape.items()}
++        mol = self.mol[sid]
++        has_6 = bool(six_rings(mol))
++        srings = small_rings(mol, largest=5) if not has_6 else []
++        has_4 = any(len(r) == 4 for r in srings)
++        has_5 = any(len(r) == 5 for r in srings)
+         best = None
+         for mirror in (False, True):
+             src = {m: (x, -y if mirror else y) for m, (x, y) in shape.items()}
+@@ -1292,14 +1303,20 @@ class Layout(object):
+             sx = sum((src[m][0] - ca[0]) * (target[m][1] - cb[1]) - (src[m][1] - ca[1]) * (target[m][0] - cb[0]) for m in keys)
+             cx = sum((src[m][0] - ca[0]) * (target[m][0] - cb[0]) + (src[m][1] - ca[1]) * (target[m][1] - cb[1]) for m in keys)
+             t = math.atan2(sx, cx)
++            if not sp['xy'] and not sp.get('geometry'):
++                t_deg = math.degrees(t)
++                if has_4:
++                    t = math.radians(round(t_deg / 90.0) * 90.0)
++                elif not has_5:
++                    t = math.radians(round(t_deg / 30.0) * 30.0)
+             c, s = math.cos(t), math.sin(t)
+             out = {m: (cb[0] + (x - ca[0]) * c - (y - ca[1]) * s, cb[1] + (x - ca[0]) * s + (y - ca[1]) * c) for m, (x, y) in src.items()}
++            if not sp['xy'] and not sp.get('geometry'):
++                out = straighten(mol, out)
+             err = sum(dist(out[m], target[m]) ** 2 for m in keys)
+             if best is None or err < best[0] - 1e-9:
+                 best = (err, out)
+-        # a molecule laid over its earlier places keeps that turn when a curved arrow reaches another molecule from it:
+-        # turning it would break the room the arrow has to its partner
+-        return best[1] if sp['xy'] or self.arrow_ends_to_others(sid) else straighten(self.mol[sid], best[1])
++        return best[1] if (sp['xy'] or sp.get('geometry')) else straighten(mol, best[1])
+ 
+     def arrow_ends_to_others(self, sid):
+         """The atoms (maps) of this molecule at the ends of curved arrows that reach another molecule in its panel
+@@ -1544,7 +1561,9 @@ class Layout(object):
+         placed_sids = [o for o in ('%s.%s' % (pid, k) for k in self.panels[self.pidx[pid]]['species']) if o in self.xy and o != sid]
+         base_box = self.bbox(placed_sids) if placed_sids else None
+         best = None
+-        rots = [0] if fixed_orientation else list(range(0, 360, 30))
++        mol_c = self.mol[sid]
++        c_step = 90 if (not six_rings(mol_c) and any(len(r) in (4, 5) for r in small_rings(mol_c, largest=5))) else 30
++        rots = [0] if fixed_orientation else list(range(0, 360, c_step))
+         mirrors = [False] if fixed_orientation else [False, True]
+         for rot in rots:
+             for mirror in mirrors:
+@@ -3190,6 +3209,13 @@ class Layout(object):
+                         for k in self.panels[self.pidx[q]]['species']
+                         if '%s.%s' % (prev, k) in self.xy and '%s.%s' % (q, k) in self.xy
+                         for m in self.xy['%s.%s' % (q, k)] if m in self.xy['%s.%s' % (prev, k)]]
++                if not asks and ci > 0:
++                    prev = row[ci - 1]
++                    asks = [drop[prev] + self.xy['%s.%s' % (prev, kp)][m][1] - self.xy['%s.%s' % (q, kq)][m][1]
++                            for kp in self.panels[self.pidx[prev]]['species']
++                            for kq in self.panels[self.pidx[q]]['species']
++                            if '%s.%s' % (prev, kp) in self.xy and '%s.%s' % (q, kq) in self.xy
++                            for m in self.xy['%s.%s' % (q, kq)] if m in self.xy['%s.%s' % (prev, kp)]]
+                 if asks:
+                     asks.sort()
+                     n = len(asks)
+diff --git a/skills/reaction-draw/scripts/molecule_layout.py b/skills/reaction-draw/scripts/molecule_layout.py
+index 4b4ebe3..dac99ee 100644
+--- a/skills/reaction-draw/scripts/molecule_layout.py
++++ b/skills/reaction-draw/scripts/molecule_layout.py
+@@ -772,10 +772,13 @@ def depict(sp, force_rdkit=False, chain=False):
+     lens = sorted(dist(raw[a], raw[b]) for a, b in (tuple(e) for e in mol.order))
+     s = (lens[len(lens) // 2] if lens else 1.0) or 1.0
+     raw = {i: (x / s, y / s) for i, (x, y) in raw.items()}
+-    raw = transform(raw, lattice_turn(mol, raw, key=lambda i: i))     # on the 30-degree lattice before the turns below
++    raw = transform(raw, lattice_turn(mol, raw, key=lambda i: i))     # on the canonical lattice before the turns below
+     path = mol.polymer_path() if sp.get('polymer') else mol.longest_path()
++    has_6 = bool(six_rings(mol))
++    srings_dep = small_rings(mol, largest=5) if not has_6 else []
++    rot_step = 90 if (not has_6 and any(len(r) in (4, 5) for r in srings_dep)) else 30
+     best = None
+-    for rot in range(0, 360, 30):
++    for rot in range(0, 360, rot_step):
+         for mirror in (False, True):
+             p = transform(raw, rot, mirror)
+             w = (p[path[-1]][0] - p[path[0]][0], p[path[-1]][1] - p[path[0]][1])
+@@ -1323,29 +1326,107 @@ def six_rings(mol):
+     return list(rings.values())
+ 
+ 
++def _is_all_linear(mol, pos, key):
++    """True when all heavy-atom bonds of mol are collinear (e.g., nitrilium R-C#N+-R', alkyne, CO2)."""
++    dirs = []
++    for e in mol.order:
++        i, j = tuple(e)
++        if mol.is_h[i] or mol.is_h[j]:
++            continue
++        a, b = pos.get(key(i)), pos.get(key(j))
++        if a is None or b is None or dist(a, b) < 1e-6:
++            continue
++        dirs.append(ang(b[0] - a[0], b[1] - a[1]) % 180.0)
++    if len(dirs) < 2:
++        return False
++    d0 = dirs[0]
++    return all(min(abs(d - d0), 180.0 - abs(d - d0)) < 6.0 for d in dirs[1:])
++
++
+ def lattice_turn(mol, pos, key=None):
+-    """Degrees (within +-15, counterclockwise on the page) that put a molecule's bonds on the 30-degree lattice of
+-    standard drawings, so that its rings and chains run level or upright: the bonds of its most regular six-membered ring
+-    (a ring a reaction left undistorted) if it has one, else its bonds between heavy atoms.  pos is keyed by
+-    key(atom index), the atom's map by default."""
++    """Degrees (counterclockwise on the page) that put a molecule's bonds on standard ChemDraw canonical angles:
++      1. 6-membered rings -> 30-degree hexagonal lattice (flat-top or vertical-sides).
++      2. 4-membered rings -> 0/90-degree upright square (never a 15-deg tilted diamond).
++      3. 5-membered rings -> symmetric upright/level pentagon with one edge at exact 90 or 0 deg (preferring fused bridgehead).
++      4. All-linear molecules (e.g. Me-C#N+-Ph) -> horizontal 0 deg.
++      5. All other molecules -> 30-degree ChemDraw bond lattice.
++    pos is keyed by key(atom index), the atom's map by default."""
+     key = key or (lambda i: mol.map[i])
+-    def phase(bonds):
++
++    def phase(bonds, mult=12):
+         sx = sy = 0.0
+         n = 0
+         for i, j in bonds:
+             a, b = pos.get(key(i)), pos.get(key(j))
+             if a is None or b is None or dist(a, b) < 1e-6:
+                 continue
+-            t = math.radians(ang(b[0] - a[0], b[1] - a[1]) * 12)
++            t = math.radians(ang(b[0] - a[0], b[1] - a[1]) * mult)
+             sx, sy, n = sx + math.cos(t), sy + math.sin(t), n + 1
+         return (math.hypot(sx, sy) / n if n else 0.0), sx, sy
++
+     def doubles(r):               # among equally regular rings, the one with more double bonds (an aromatic ring)
+         return sum(1 for i, j in zip(r, r[1:] + r[:1]) if float(mol.order[frozenset((i, j))]) > 1)
+-    rings = [(round(ph[0], 2), doubles(r), ph) for r in six_rings(mol) for ph in [phase(list(zip(r, r[1:] + r[:1])))]]
+-    best = max(rings, key=lambda x: x[:2])[2] if rings else phase([tuple(e) for e in mol.order if not any(mol.is_h[k] for k in e)])
++
++    # 1. Six-membered rings (existing priority)
++    rings6 = [(round(ph[0], 2), doubles(r), ph) for r in six_rings(mol) for ph in [phase(list(zip(r, r[1:] + r[:1])), 12)]]
++    if rings6:
++        best = max(rings6, key=lambda x: x[:2])[2]
++        if best[0] < 1e-6:
++            return 0.0
++        turn = -math.degrees(math.atan2(best[2], best[1])) / 12.0
++        return turn if abs(turn) > 0.5 else 0.0
++
++    # Check smaller rings (4-rings and 5-rings)
++    srings = small_rings(mol, largest=5)
++    rings4 = [r for r in srings if len(r) == 4]
++    if rings4:
++        # Align 4-membered ring squarely to 0/90 deg (4-fold harmonic, turn in [-45, +45])
++        r4 = rings4[0]
++        ph4 = phase(list(zip(r4, r4[1:] + r4[:1])), 4)
++        if ph4[0] >= 1e-6:
++            turn = -math.degrees(math.atan2(ph4[2], ph4[1])) / 4.0
++            return turn if abs(turn) > 0.5 else 0.0
++
++    rings5 = [r for r in srings if len(r) == 5]
++    if rings5:
++        # Align 5-membered ring symmetrically so an edge (preferring a fused/bridgehead edge) lies at exact 90 or 0 deg
++        r5 = rings5[0]
++        all_other_edges = {frozenset((rr[k], rr[k - 1])) for rr in srings if rr is not r5 for k in range(len(rr))}
++        r5_edges = [(r5[k], r5[(k + 1) % 5]) for k in range(5)]
++        fused_edges = [e for e in r5_edges if frozenset(e) in all_other_edges]
++        cand_edges = fused_edges or r5_edges
++        best_turn = None
++        for i, j in cand_edges:
++            a, b = pos.get(key(i)), pos.get(key(j))
++            if a is None or b is None or dist(a, b) < 1e-6:
++                continue
++            d_ang = ang(b[0] - a[0], b[1] - a[1]) % 180.0
++            for target in (90.0, 0.0, 180.0):
++                delta = target - d_ang
++                if delta > 90.0:
++                    delta -= 180.0
++                elif delta < -90.0:
++                    delta += 180.0
++                # Prefer vertical (90 deg) slightly on ties for upright cyclopentane/bicyclic look
++                score = (abs(delta), 0 if target == 90.0 else 1)
++                if best_turn is None or score < best_turn[0]:
++                    best_turn = (score, delta)
++        if best_turn is not None:
++            return best_turn[1] if abs(best_turn[1]) > 0.5 else 0.0
++
++    # 4. All-linear molecules (e.g., nitrilium, alkyne): snap crisply horizontal (0 deg)
++    if _is_all_linear(mol, pos, key):
++        heavy = [tuple(e) for e in mol.order if not any(mol.is_h[k] for k in e)]
++        ph2 = phase(heavy, 2)
++        if ph2[0] >= 1e-6:
++            turn = -math.degrees(math.atan2(ph2[2], ph2[1])) / 2.0
++            return turn if abs(turn) > 0.5 else 0.0
++
++    # 5. Default: 30-degree ChemDraw lattice on heavy bonds
++    best = phase([tuple(e) for e in mol.order if not any(mol.is_h[k] for k in e)], 12)
+     if best[0] < 1e-6:
+         return 0.0
+-    turn = -math.degrees(math.atan2(best[2], best[1])) / 12
++    turn = -math.degrees(math.atan2(best[2], best[1])) / 12.0
+     return turn if abs(turn) > 0.5 else 0.0
+ 
+ 
+diff --git a/skills/reaction-draw/scripts/octet/chemdraw_compat.py b/skills/reaction-draw/scripts/octet/chemdraw_compat.py
+index 34d5aaf..5f873fd 100644
+--- a/skills/reaction-draw/scripts/octet/chemdraw_compat.py
++++ b/skills/reaction-draw/scripts/octet/chemdraw_compat.py
+@@ -299,8 +299,44 @@ def adapt(cdxml, svg, report, refs, extra=None, marks_only=False):
+ 
+         ET.SubElement(page, 'annotation', Keyword=KEY, Content=json.dumps(record, ensure_ascii=False, separators=(',', ':')))
+ 
++    def flipped_abbrevs():
++        # Octet renders left-facing abbreviations flipped in SVG (e.g. OMe -> MeO so O attaches to the bond),
++        # but writes the unflipped text with InterpretChemically="no" into CDXML, causing ChemDraw to attach
++        # the wrong end (e.g. 'e' of OMe). Synchronize CDXML text to the left-to-right visual order.
++        by_ref = defaultdict(list)
++        for piece in report.get('label_pieces') or []:
++            ref = piece.get('ref')
++            box = piece.get('box_pt') or piece.get('box')
++            if ref and box and len(box) == 4 and not piece.get('sign'):
++                by_ref[ref].append((box[0], piece.get('text', '')))
++        for n in nodes:
++            if n.get('LabelDisplay') != 'Right':
++                continue
++            t = n.find('t')
++            if t is None or t.get('InterpretChemically') != 'no':
++                continue
++            ref = ref_of.get(n.get('id'))
++            pieces = by_ref.get(ref)
++            if not pieces or len(pieces) < 2:
++                continue
++            orig = ''.join(t.itertext())
++            vis = ''.join(txt for _, txt in sorted(pieces, key=lambda x: x[0]))
++            if not vis or vis == orig or sorted(orig) != sorted(vis):
++                continue
++            runs = t.findall('s')
++            if not runs:
++                continue
++            keep(n)
++            font = dict(runs[0].attrib)
++            if any(ch.isdigit() for ch in vis):
++                font['face'] = '96'
++            for c in list(t):
++                t.remove(c)
++            ET.SubElement(t, 's', font).text = vis
++
+     protected = hydrogen_bonds()
+     folded_hydrogens()
++    flipped_abbrevs()
+     transition_states()
+     # Native delocalized order on the four conjugated edges. The reversible
+     # record retains the input contributor for bond-order and charge checks.

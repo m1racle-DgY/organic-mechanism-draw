@@ -1,0 +1,13 @@
+organic-mechanism-draw
+Copyright 2026 organic-mechanism-draw contributors
+
+This project is licensed under the Apache License, Version 2.0.
+
+Upstream Attributions:
+- reaction-draw (https://github.com/t-0hmura/reaction-draw)
+  Licensed under the Apache License, Version 2.0.
+  Cloned and patched at runtime during `setup` (not redistributed as modified binaries).
+- Octet Draw (bundled by reaction-draw)
+  Licensed under the Apache License, Version 2.0.
+- RDKit (runtime dependency)
+  Licensed under the BSD 3-Clause License.
