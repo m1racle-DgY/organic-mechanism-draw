@@ -1,5 +1,7 @@
 # organic-mechanism-draw
-[[https://zenodo.org/badge/DOI/10.5281/zenodo.25690739.svg]](https://doi.org/10.5281/zenodo.25690739)
+
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25690739.svg)](https://doi.org/10.5281/zenodo.25690739)
+
 [English](README.md) | [简体中文](README.zh-CN.md)
 
 An organic chemistry reaction mechanism and circular catalytic cycle drawing skill for AI agents and CLI workflows, built on top of [t-0hmura/reaction-draw](https://github.com/t-0hmura/reaction-draw) (`v2.1.0+` / commit `bcd4b8cc3d`, Apache-2.0) and **Octet Draw** (Apache-2.0).
