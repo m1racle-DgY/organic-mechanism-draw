@@ -1,4 +1,4 @@
-# organic-mechanism-draw
+# organic-mechanism-draw[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25690739.svg)](https://doi.org/10.5281/zenodo.25690739)
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
