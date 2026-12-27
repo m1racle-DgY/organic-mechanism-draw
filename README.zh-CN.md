@@ -1,5 +1,7 @@
 # organic-mechanism-draw
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25690739.svg)](https://doi.org/10.5281/zenodo.25690739)
+
 [English](README.md) | [简体中文](README.zh-CN.md)
 
 面向 AI Agent 与命令行工作流的有机反应机理及圆形催化循环绘图技能，基于 [t-0hmura/reaction-draw](https://github.com/t-0hmura/reaction-draw)（`v2.1.0+` / commit `bcd4b8cc3d`，Apache-2.0）与 **Octet Draw**（Apache-2.0）开发。
