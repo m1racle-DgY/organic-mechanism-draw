@@ -46,10 +46,66 @@ class IdGen:
         return str(self.v)
 
 
+_MARKUP_SPAN_RE = re.compile(r'([_^]\{[^{}]*\})')
+_SKIP_COND_TOKEN_RE = re.compile(r'^(?:SN[12]|E[12](?:cb)?|sp[23]|pH\d+(?:\.\d+)?|pKa\d+(?:\.\d+)?)$')
+_METAL_CATION_RE = re.compile(
+    r'\b(Mg|Ca|Ba|Sr|Zn|Cu|Fe|Co|Ni|Mn|Pd|Pt|Hg|Cd|Pb|Sn|Al|Cr|Ti|Ru|Rh|Ir|Os|Sc|La|Ce|Yb|Sm|Eu|Gd|Au|Bi|In|Ga|Zr|Hf)([2-6])\+'
+)
+_BARE_CARET_CHARGE_RE = re.compile(r'(?<!\^)\^(\d*[+-])(?=$|[\s,;)\]/])')
+_FORMULA_DIGIT_RE = re.compile(r'(?<=[A-Za-z)\]])(\d+)(?!\.\d)')
+_TRAILING_CHARGE_RE = re.compile(r'(?<=[A-Za-z}\])])([+-])(?=$|[ \t,;)\]/]|(?:\r?\n(?![a-z])))')
+
+
+def _format_plain_formula_segment(seg):
+    parts = re.split(r'(\s+|[,;])', seg)
+    out = []
+    for i, tok in enumerate(parts):
+        if not tok or _SKIP_COND_TOKEN_RE.match(tok):
+            out.append(tok)
+            continue
+        next_ws = parts[i + 1] if i + 1 < len(parts) else ''
+        next_tok = parts[i + 2] if i + 2 < len(parts) else ''
+        is_line_wrap = ('\n' in next_ws and bool(next_tok) and next_tok[0].islower())
+
+        t = _BARE_CARET_CHARGE_RE.sub(r'^{\1}', tok)
+        t = _METAL_CATION_RE.sub(r'\1^{\2+}', t)
+        sub_parts = _MARKUP_SPAN_RE.split(t)
+        t = ''.join(
+            sp if idx % 2 == 1 else _FORMULA_DIGIT_RE.sub(r'_{\1}', sp)
+            for idx, sp in enumerate(sub_parts)
+        )
+        if not is_line_wrap:
+            sub_parts = _MARKUP_SPAN_RE.split(t)
+            rebuilt = []
+            for idx, sp in enumerate(sub_parts):
+                if idx % 2 == 1:
+                    rebuilt.append(sp)
+                else:
+                    prev_is_sub = (idx > 0 and sub_parts[idx - 1].startswith('_{'))
+                    if prev_is_sub and re.match(r'^[+-](?=$|[ \t,;)\]/])', sp):
+                        sp = '^{' + sp[0] + '}' + sp[1:]
+                    sp = _TRAILING_CHARGE_RE.sub(r'^{\1}', sp)
+                    rebuilt.append(sp)
+            t = ''.join(rebuilt)
+        out.append(t)
+    return ''.join(out)
+
+
+def _auto_formula_markup(text: str) -> str:
+    """Auto-subscript atom counts and superscript ionic charges in reaction-arrow conditions."""
+    if not text or not any(ch.isdigit() or ch in '+-^' for ch in text):
+        return text
+    parts = _MARKUP_SPAN_RE.split(text)
+    return ''.join(
+        part if idx % 2 == 1 else _format_plain_formula_segment(part)
+        for idx, part in enumerate(parts)
+    )
+
 def _parse_rich_tokens(text: str, default_color: str = "black", italic: bool = False):
     """Parse markup string with _{sub} and ^{sup} into list of (str, style, color).
     style in {'plain', 'sub', 'sup', 'italic'}.
     """
+    text = _auto_formula_markup(text)
     tokens = []
     i = 0
     n = len(text)

@@ -106,7 +106,28 @@ def compile_compact(spec_in: dict) -> dict:
                 item["kind"] = ra[4]
             rxn_arrows.append(item)
         else:
-            rxn_arrows.append(ra)
+            item = dict(ra)
+            for skey in ("above_species", "below_species"):
+                if skey in item and item[skey]:
+                    raw_list = item[skey] if isinstance(item[skey], list) else [item[skey]]
+                    norm_list = []
+                    for rs in raw_list:
+                        rs_obj = {"smiles": rs} if isinstance(rs, str) else dict(rs)
+                        smi = rs_obj["smiles"]
+                        for mk, mv in macros.items():
+                            smi = smi.replace(mk, mv)
+                        rs_obj["smiles"] = smi
+                        auto_ab = {}
+                        for m_str, val in abbrevs.items():
+                            if f"[*:{m_str}]" in smi:
+                                auto_ab[str(m_str)] = val
+                        if rs_obj.get("abbrev"):
+                            auto_ab.update(rs_obj["abbrev"])
+                        if auto_ab:
+                            rs_obj["abbrev"] = auto_ab
+                        norm_list.append(rs_obj)
+                    item[skey] = norm_list
+            rxn_arrows.append(item)
 
     out = {
         "format": 2,

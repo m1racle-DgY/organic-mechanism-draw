@@ -62,9 +62,18 @@ Standard shorthand tuple: `["FROM", "TO", "ABOVE", "BELOW", "KIND"]`
   - `"equilibrium"` (`⇌`; optional `"ratio": 2.0` in dict form for unequal equilibrium)
   - `"resonance"` (`↔`)
   - `"retrosynthesis"` (`⇒`)
-- Summary step (e.g. tautomerization without curved arrows): use dict `{"from": "S4", "to": "P", "above": "+H+, -H+", "summary": true}`.
-
----
+- Summary step (e.g. tautomerization or condensation without curved arrows): use dict `{"from": "S4", "to": "P", "above": "H+", "below": "-H2O", "summary": true}`.
+- **Small Molecules, Ions & Conditions (`above`/`below`)**: Write simple gained/lost species and physical conditions as unified `above`/`below` strings (e.g., `"-OH-"`, `"-H2O"`, `"-N2, -ArSO2-"`, `"80 °C, 24 h"`). Leading `+`/`-` signs stay tightly integrated with the formula, while atom-count subscripts (`H2O` → `H₂O`) and ionic charge superscripts (`H+` → `H⁺`, `-OH-` → `-OH⁻`, `-ArSO2-` → `-ArSO₂⁻`, `Cu2+` → `Cu²⁺`) format automatically in PNG, SVG, and `.cdxml`.
+- **Complex/Long Organic Reactants Above/Below Arrows (`above_species`/`below_species`)**: For multi-functional or longer organic reagents (e.g. `H2N-NH-SO2Ar`, peracids, boronic acids, Wittig ylides), draw them as native ChemDraw `<fragment>` structures directly above/below the reaction arrow (auto-extending arrow length and row spacing, with automatic atom-map assignment and `macros`/`abbrevs` expansion):
+  ```json
+  {
+    "from": "S3", "to": "S4", "summary": true,
+    "above_species": [
+      {"smiles": "[NH2:14][NH:15][S:16](=[O:20])(=[O:21])[*:17]", "suffix": ", H+"}
+    ],
+    "below": "-H2O"
+  }
+  ```
 
 ## 4. Stereochemistry, Radicals & Substituent Abbreviations
 

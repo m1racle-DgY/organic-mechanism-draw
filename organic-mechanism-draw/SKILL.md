@@ -28,9 +28,18 @@ catalytic-cycle mechanisms.
 
 ### Standing Style & Quality Rules (Always Enforced)
 
-1. **Minimal Annotations**: Do NOT add molecule names or reaction step titles
-   unless the user explicitly asks for them. Only annotate gained/lost species
-   on reaction arrows (e.g., `-EtOH`, `-H+`, `-NH3, -Cl-`, `+H2O`).
+1. **Minimal Annotations & Arrow Reagents**: Do NOT add molecule names or
+   reaction step titles unless the user explicitly asks for them.
+   - **Small molecules, ions, leaving groups & physical conditions** (e.g.,
+     `-OH-`, `-H2O`, `H+`, `-N2, -ArSO2-`, `80 °C, 24 h`): write as concise
+     `above`/`below` strings so `+`/`-` signs stay tightly integrated with the
+     formula; atom-count subscripts and ionic charge superscripts render
+     automatically in PNG, SVG, and `.cdxml`.
+   - **Complex or long organic reactants/reagents** (e.g., sulfonylhydrazide
+     `H2N-NH-SO2Ar`, peracids, organoboranes, Wittig ylides): draw them as
+     native ChemDraw `<fragment>` structural formulas directly above/below the
+     arrow via `above_species`/`below_species` (with optional tightly aligned
+     `suffix` like `", H+"`), auto-extending arrow length and row spacing.
 2. **Single-Row First**: Place a reaction pathway on **one single horizontal
    row** by default. Only wrap to multiple rows if genuinely too wide (>6–7
    wide panels), multi-branch, or a catalytic cycle.

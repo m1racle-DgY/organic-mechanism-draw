@@ -1,5 +1,5 @@
 diff --git a/skills/reaction-draw/scripts/layout.py b/skills/reaction-draw/scripts/layout.py
-index 4b051c7..7b51f18 100644
+index 4b051c7..e142ac2 100644
 --- a/skills/reaction-draw/scripts/layout.py
 +++ b/skills/reaction-draw/scripts/layout.py
 @@ -949,8 +949,14 @@ class Layout(object):
@@ -65,7 +65,91 @@ index 4b051c7..7b51f18 100644
          mirrors = [False] if fixed_orientation else [False, True]
          for rot in rots:
              for mirror in mirrors:
-@@ -3190,6 +3209,13 @@ class Layout(object):
+@@ -3103,12 +3122,79 @@ class Layout(object):
+             if panel_cache is not None:
+                 panel_cache[key] = copy.deepcopy(({sid: self.xy[sid] for sid in sids}, self.free_pairs[pid],
+                                                   self.poly_frames[pid], ptexts[pid], box, self.notes[note_start:]))
+-        # reaction arrows: length per row = longest label + margins (at least ARROW_MIN)
++        # reaction arrows: length per row = longest label or arrow-mounted structure + margins (at least ARROW_MIN)
+         arrows = spec['reaction_arrows']
++        arrow_sp_groups = {}
++        ARROW_SP_GAP = 0.55
++
++        def _layout_arrow_sp_list(sp_list):
++            if not sp_list:
++                return None
++            items = []
++            cur_x = 0.0
++            TEXT_Y_OFF = 0.0
++            for si, sp in enumerate(sp_list):
++                pref = sp.get('prefix') or ''
++                if si > 0:
++                    comb = (', ' + pref) if pref else ','
++                    cw = text_width(comb, size, bpt)
++                    items.append({'kind': 'text', 'text': comb, 'x': cur_x + 0.18 + cw / 2.0, 'y': TEXT_Y_OFF})
++                    cur_x += 0.12 + cw + 0.28
++                elif pref:
++                    pw = text_width(pref, size, bpt)
++                    items.append({'kind': 'text', 'text': pref, 'x': cur_x + pw / 2.0, 'y': TEXT_Y_OFF})
++                    cur_x += pw + 0.20
++                xy, _ = depict(sp)
++                if sp.get('rotate'):
++                    xy = transform(xy, math.radians(sp['rotate']))
++                if sp.get('flip'):
++                    fx = -1.0 if 'x' in sp['flip'] else 1.0
++                    fy = -1.0 if 'y' in sp['flip'] else 1.0
++                    xy = {m: (p[0] * fx, p[1] * fy) for m, p in xy.items()}
++                xs, ys = [], []
++                is_single = (len(sp['graph']['atoms']) == 1)
++                for a in sp['graph']['atoms']:
++                    mp = a['map']
++                    ax, ay = xy[mp]
++                    if a['dummy']:
++                        lbl = sp['abbrev'][mp]['text']
++                        lw = max(0.35, label_width(lbl, size, bpt))
++                        xs.extend([ax - lw * 0.55, ax + lw * 0.55])
++                        ys.extend([ay - 0.38, ay + 0.38])
++                    elif a['symbol'] != 'C' or is_single:
++                        lbl = a['symbol'] + (('H' + (str(a['h']) if a['h'] > 1 else '')) if (a['h'] or 0) > 0 else '')
++                        lw = max(0.45, label_width(lbl, size, bpt))
++                        chg_pad = 0.45 if a['charge'] else 0.0
++                        lpad = lw * (0.85 if is_single else 0.60) + chg_pad * 0.35
++                        rpad = lw * (0.75 if is_single else 0.60) + chg_pad * 0.75
++                        xs.extend([ax - lpad, ax + rpad])
++                        ys.extend([ay - 0.38 - chg_pad * 0.45, ay + 0.42])
++                    else:
++                        xs.extend([ax - 0.15, ax + 0.15])
++                        ys.extend([ay - 0.15, ay + 0.15])
++                bx0, bx1, by0, by1 = min(xs), max(xs), min(ys), max(ys)
++                bw = bx1 - bx0
++                ymid = (by0 + by1) / 2.0
++                shifted = {m: (p[0] - bx0 + cur_x, p[1] - ymid) for m, p in xy.items()}
++                items.append({'kind': 'sp', 'sp': sp, 'xy': shifted, 'y0': by0 - ymid, 'y1': by1 - ymid})
++                cur_x += bw
++                if sp.get('suffix'):
++                    sw = text_width(sp['suffix'], size, bpt)
++                    items.append({'kind': 'text', 'text': sp['suffix'], 'x': cur_x + 0.12 + sw / 2.0, 'y': TEXT_Y_OFF})
++                    cur_x += sw + 0.12
++            all_y0 = min([it['y0'] for it in items if it['kind'] == 'sp'] or [-0.35])
++            all_y1 = max([it['y1'] for it in items if it['kind'] == 'sp'] or [0.35])
++            return {'items': items, 'width': cur_x, 'y0': all_y0, 'y1': all_y1, 'height': all_y1 - all_y0}
+         need = {}
+-        for r in arrows:
+-            w = max([text_width(t, size, bpt) for t in (r.get('above'), r.get('below')) if t] or [0.0])
+-            need[(r['from'], r['to'])] = max(ARROW_MIN, w + 0.8) if r.get('length') is None else float(r['length'])
++        for ri, r in enumerate(arrows):
++            ws = [text_width(t, size, bpt) for t in (r.get('above'), r.get('below')) if t]
++            for side in ('above', 'below'):
++                grp = _layout_arrow_sp_list(r.get(side + '_species'))
++                if grp:
++                    arrow_sp_groups[(ri, side)] = grp
++                    ws.append(grp['width'])
++            w = max(ws or [0.0])
++            need[(r['from'], r['to'])] = max(ARROW_MIN, w + 0.9) if r.get('length') is None else float(r['length'])
+         # titles (centered under each panel's structures, below) of two neighbors in a row keep TITLE_SEP between
+         # them: the gap between the two panels' boxes this needs
+         from spec_data import plain_text
+@@ -3190,6 +3276,13 @@ class Layout(object):
                          for k in self.panels[self.pidx[q]]['species']
                          if '%s.%s' % (prev, k) in self.xy and '%s.%s' % (q, k) in self.xy
                          for m in self.xy['%s.%s' % (q, k)] if m in self.xy['%s.%s' % (prev, k)]]
@@ -79,6 +163,58 @@ index 4b051c7..7b51f18 100644
                  if asks:
                      asks.sort()
                      n = len(asks)
+@@ -3198,6 +3291,15 @@ class Layout(object):
+                 drop[q] = line - smid(q)[0]
+             bottom = max(pboxes[p][3] + drop[p] for p in row)
+             top = min(pboxes[p][1] + drop[p] for p in row)
++            row_set = set(row)
++            for ari, ar in enumerate(arrows):
++                if ar['from'] in row_set and (ar['to'] in row_set or (ar['from'], ar['to']) in wrap_arrows):
++                    g_ab = arrow_sp_groups.get((ari, 'above'))
++                    g_be = arrow_sp_groups.get((ari, 'below'))
++                    if g_ab:
++                        top = min(top, line - ARROW_SP_GAP - g_ab['height'] - 0.35)
++                    if g_be:
++                        bottom = max(bottom, line + ARROW_SP_GAP + g_be['height'] + 0.35)
+             dy = 0.0 if ri == 0 else y_cursor - top
+             for ci, pid in enumerate(row):
+                 box = pboxes[pid]
+@@ -3319,6 +3421,26 @@ class Layout(object):
+                 ra['weight'] = 'bold'
+             if r.get('ratio') is not None:
+                 ra['ratio'] = float(r['ratio'])
++        arrow_sp_out = {'species': [], 'xy': {}, 'texts': []}
++        for ari, (ra, r) in enumerate(zip(rarrows, arrows)):
++            mx = (ra['x1'] + ra['x2']) / 2.0
++            my = (ra['y1'] + ra['y2']) / 2.0
++            for side in ('above', 'below'):
++                grp = arrow_sp_groups.get((ari, side))
++                if not grp:
++                    continue
++                gx0 = mx - grp['width'] / 2.0
++                gy = (my - ARROW_SP_GAP - grp['y1']) if side == 'above' else (my + ARROW_SP_GAP - grp['y0'])
++                for it in grp['items']:
++                    if it['kind'] == 'sp':
++                        sp = it['sp']
++                        arrow_sp_out['species'].append(sp)
++                        arrow_sp_out['xy'][sp['id']] = {m: (p[0] + gx0, p[1] + gy) for m, p in it['xy'].items()}
++                    else:
++                        arrow_sp_out['texts'].append({
++                            'text': it['text'], 'x': it['x'] + gx0, 'y': it['y'] + gy,
++                            'size': size, 'align': 'center',
++                        })
+         # texts and boxes per panel
+         out_panels = {}
+         for p in self.panels:
+@@ -3340,7 +3462,7 @@ class Layout(object):
+             out_panels[pid] = {'title': titles.get(pid), 'texts': texts, 'boxes': boxes,
+                                'bbox': (pboxes[pid][0] + ox, pboxes[pid][1] + oy, pboxes[pid][2] + ox, pboxes[pid][3] + oy),
+                                'offset': offsets[pid]}
+-        return {'xy': xy_out, 'panels': out_panels, 'reaction_arrows': rarrows, 'notes': self.notes,
++        return {'xy': xy_out, 'panels': out_panels, 'reaction_arrows': rarrows, 'arrow_species': arrow_sp_out, 'notes': self.notes,
+                 'auto_rows': not explicit and len(self.panels) > 1,
+                 'bond_style': self.bond_styles(xy_out), 'move': self.move_hints(xy_out)}
+ 
 diff --git a/skills/reaction-draw/scripts/molecule_layout.py b/skills/reaction-draw/scripts/molecule_layout.py
 index 4b4ebe3..dac99ee 100644
 --- a/skills/reaction-draw/scripts/molecule_layout.py
@@ -265,3 +401,255 @@ index 34d5aaf..5f873fd 100644
      transition_states()
      # Native delocalized order on the four conjugated edges. The reversible
      # record retains the input contributor for bond-order and charge checks.
+diff --git a/skills/reaction-draw/scripts/octet/octet_draw.py b/skills/reaction-draw/scripts/octet/octet_draw.py
+index 280f3d0..d0cc22a 100644
+--- a/skills/reaction-draw/scripts/octet/octet_draw.py
++++ b/skills/reaction-draw/scripts/octet/octet_draw.py
+@@ -60,6 +60,61 @@ class OctetError(RuntimeError):
+ 
+ 
+ # ------------------------------------------------------------------------------------------ small helpers
++_MARKUP_SPAN_RE = re.compile(r'([_^]\{[^{}]*\})')
++_SKIP_COND_TOKEN_RE = re.compile(r'^(?:SN[12]|E[12](?:cb)?|sp[23]|pH\d+(?:\.\d+)?|pKa\d+(?:\.\d+)?)$')
++_METAL_CATION_RE = re.compile(
++    r'\b(Mg|Ca|Ba|Sr|Zn|Cu|Fe|Co|Ni|Mn|Pd|Pt|Hg|Cd|Pb|Sn|Al|Cr|Ti|Ru|Rh|Ir|Os|Sc|La|Ce|Yb|Sm|Eu|Gd|Au|Bi|In|Ga|Zr|Hf)([2-6])\+'
++)
++_BARE_CARET_CHARGE_RE = re.compile(r'(?<!\^)\^(\d*[+-])(?=$|[\s,;)\]/])')
++_FORMULA_DIGIT_RE = re.compile(r'(?<=[A-Za-z)\]])(\d+)(?!\.\d)')
++_TRAILING_CHARGE_RE = re.compile(r'(?<=[A-Za-z}\])])([+-])(?=$|[ \t,;)\]/]|(?:\r?\n(?![a-z])))')
++
++
++def _format_plain_formula_segment(seg):
++    parts = re.split(r'(\s+|[,;])', seg)
++    out = []
++    for i, tok in enumerate(parts):
++        if not tok or _SKIP_COND_TOKEN_RE.match(tok):
++            out.append(tok)
++            continue
++        next_ws = parts[i + 1] if i + 1 < len(parts) else ''
++        next_tok = parts[i + 2] if i + 2 < len(parts) else ''
++        is_line_wrap = ('\n' in next_ws and bool(next_tok) and next_tok[0].islower())
++
++        t = _BARE_CARET_CHARGE_RE.sub(r'^{\1}', tok)
++        t = _METAL_CATION_RE.sub(r'\1^{\2+}', t)
++        sub_parts = _MARKUP_SPAN_RE.split(t)
++        t = ''.join(
++            sp if idx % 2 == 1 else _FORMULA_DIGIT_RE.sub(r'_{\1}', sp)
++            for idx, sp in enumerate(sub_parts)
++        )
++        if not is_line_wrap:
++            sub_parts = _MARKUP_SPAN_RE.split(t)
++            rebuilt = []
++            for idx, sp in enumerate(sub_parts):
++                if idx % 2 == 1:
++                    rebuilt.append(sp)
++                else:
++                    prev_is_sub = (idx > 0 and sub_parts[idx - 1].startswith('_{'))
++                    if prev_is_sub and re.match(r'^[+-](?=$|[ \t,;)\]/])', sp):
++                        sp = '^{' + sp[0] + '}' + sp[1:]
++                    sp = _TRAILING_CHARGE_RE.sub(r'^{\1}', sp)
++                    rebuilt.append(sp)
++            t = ''.join(rebuilt)
++        out.append(t)
++    return ''.join(out)
++
++
++def auto_formula_markup(text):
++    """Auto-subscript atom counts and superscript ionic charges in reaction-arrow conditions."""
++    if not text or not any(ch.isdigit() or ch in '+-^' for ch in text):
++        return text
++    parts = _MARKUP_SPAN_RE.split(text)
++    return ''.join(
++        part if idx % 2 == 1 else _format_plain_formula_segment(part)
++        for idx, part in enumerate(parts)
++    )
++
+ def markup_runs(text):
+     """'H_{2}O', 'Mg^{2+}' -> Octet caption runs [(text, script)], script None, 'sub' or 'super'."""
+     out, k = [], 0
+@@ -750,7 +805,7 @@ def build_job(resolved, options=None):
+                                 'left', size=sub_pt, italic=is_var), 'polymer_subscript')
+             for t in p.get('texts', []):
+                 size = float(t.get('size') or label_pt)
+-                c = caption(t['text'], float(t['x']), baseline(t['y'], size, t['text'].count('\n') + 1), t.get('align', 'center'),
++                c = caption(auto_formula_markup(t['text']) if p.get('id') == '_arrow_species' else t['text'], float(t['x']), baseline(t['y'], size, t['text'].count('\n') + 1), t.get('align', 'center'),
+                             size=t.get('size'), color=t.get('color'))
+                 k = cap(c, 'text')
+                 if t.get('near') in index:       # a text placed near an atom moves with it (a lengthened bond)
+@@ -809,7 +864,7 @@ def build_job(resolved, options=None):
+             straight_names.append(str(ra.get('id') or 'R%d' % (k + 1)))
+             for side in ('above', 'below'):
+                 if ra.get(side):
+-                    c = caption(ra[side], 0.0, 0.0, 'center')
++                    c = caption(auto_formula_markup(ra[side]), 0.0, 0.0, 'center')
+                     if re.search(r'\d', c['text']):
+                         c.setdefault('runs', [{'text': c['text']}])  # Octet sets a condition on an arrow as a formula (digits after letters become subscripts) unless it has runs
+                     c['on'] = {'arrow': arrow_index, 'side': side}
+diff --git a/skills/reaction-draw/scripts/spec_data.py b/skills/reaction-draw/scripts/spec_data.py
+index 62529ba..1686688 100644
+--- a/skills/reaction-draw/scripts/spec_data.py
++++ b/skills/reaction-draw/scripts/spec_data.py
+@@ -867,6 +867,88 @@ def normalize_polymer(raw, graph, maps, abbrev, residue, cut, where='polymer'):
+     return {'left': left_mp, 'right': right_mp, 'subscript': sub, 'end_style': end_style}, []
+ 
+ 
++def _parse_arrow_species(raw_list, ri, side, where):
++    """Parse reaction-arrow mounted structural species (above_species / below_species)."""
++    out = []
++    if not raw_list:
++        return out
++    if isinstance(raw_list, (str, dict)):
++        raw_list = [raw_list]
++    if not isinstance(raw_list, list):
++        raise SpecError('%s: "%s_species" must be a list of species objects' % (where, side))
++    for si, rs in enumerate(raw_list):
++        if isinstance(rs, str):
++            rs = {'smiles': rs}
++        if not isinstance(rs, dict) or not isinstance(rs.get('smiles'), str) or not rs['smiles'].strip():
++            raise SpecError('%s %s_species[%d] needs a SMILES string' % (where, side, si))
++        smi = rs['smiles'].strip()
++        graph = parse_smiles(smi)
++        used_maps = {a['map'] for a in graph['atoms'] if a['map'] is not None}
++        had_unmapped = any(a['map'] is None for a in graph['atoms'])
++        nxt = 1
++        for a in graph['atoms']:
++            if a['map'] is None:
++                while nxt in used_maps:
++                    nxt += 1
++                a['map'] = nxt
++                used_maps.add(nxt)
++        mapped_smi = smi
++        if had_unmapped:
++            # Rewrite SMILES with the assigned atom maps so stereochemistry checks have a unique map per atom
++            out_toks = []
++            pos_i = 0
++            atom_idx = 0
++            while pos_i < len(smi):
++                m = _TOKEN.match(smi, pos_i)
++                if not m:
++                    out_toks.append(smi[pos_i:])
++                    break
++                pos_i = m.end()
++                kind = m.lastgroup
++                tok = m.group(kind)
++                if kind == 'bracket':
++                    mp = graph['atoms'][atom_idx]['map']
++                    atom_idx += 1
++                    if ':' not in tok:
++                        tok = tok[:-1] + ':%d]' % mp
++                    out_toks.append(tok)
++                elif kind == 'organic':
++                    a = graph['atoms'][atom_idx]
++                    mp = a['map']
++                    atom_idx += 1
++                    # Preserve implicit H count when wrapping an organic-subset atom in brackets
++                    h_cnt = a.get('h')
++                    h_str = '' if not h_cnt else ('H' if h_cnt == 1 else 'H%d' % h_cnt)
++                    out_toks.append('[%s%s:%d]' % (tok, h_str, mp))
++                else:
++                    out_toks.append(tok)
++            mapped_smi = ''.join(out_toks)
++            graph = parse_smiles(mapped_smi)
++        maps = {a['map']: a['i'] for a in graph['atoms']}
++        abbrev = {}
++        for k, v in (rs.get('abbrev') or {}).items():
++            if not str(k).isdigit() or int(k) not in maps:
++                raise SpecError('%s %s_species[%d]: abbrev map %r not in SMILES' % (where, side, si, k))
++            abbrev[int(k)] = _abbrev(v, '%s %s_species[%d] abbrev[%s]' % (where, side, si, k))
++        for a in graph['atoms']:
++            if a['dummy'] and a['map'] not in abbrev:
++                raise SpecError('%s %s_species[%d]: dummy atom [*:%d] needs an "abbrev" entry' % (where, side, si, a['map']))
++        key = 'ra%d_%s_%d' % (ri, side, si)
++        sid = '_arrow_species.' + key
++        sp = {
++            'id': sid, 'key': key, 'panel': '_arrow_species', 'panel_index': -1,
++            'smiles': mapped_smi, 'smiles_written': mapped_smi, 'graph': graph, 'map_to_index': maps,
++            'abbrev': abbrev, 'residue': {}, 'cut': [], 'show': list(rs.get('show') or []),
++            'label': {}, 'xy': {}, 'near': None, 'flip': rs.get('flip'),
++            'rotate': float(rs.get('rotate', 0) or 0), 'offset': None, 'bond_style': {},
++            'ts': False, 'polymer': None, 'polymer_ends': (),
++            'prefix': rs.get('prefix'), 'suffix': rs.get('suffix'),
++        }
++        iupac_features.prepare_species(sp, rs)
++        out.append(sp)
++    return out
++
++
+ def load_spec_v2(data, path=None):
+     """Check and normalize a spec.  Returns {'format': 2, 'name', 'style', 'rows', 'panels', 'species', 'species_by_id',
+     'reaction_arrows', 'numbers', 'colors', 'colors_raw', 'source', 'raw'}; every species gets 'id' = "<panel>.<species>",
+@@ -1180,8 +1262,12 @@ def load_spec_v2(data, path=None):
+             raise SpecError('%s: "ratio" is a number above 0 for an "equilibrium" arrow (forward arrow / back arrow length)' % where)
+         if not isinstance(r.get('summary', False), bool):
+             raise SpecError('%s: "summary" must be true or false' % where)
++        above_sp = _parse_arrow_species(r.get('above_species'), ri, 'above', where)
++        below_sp = _parse_arrow_species(r.get('below_species'), ri, 'below', where)
+         item = {'from': r['from'], 'to': r['to'], 'kind': kind,
+-                'above': r.get('above'), 'below': r.get('below'), 'length': r.get('length'), 'weight': weight, 'ratio': ratio,
++                'above': r.get('above'), 'below': r.get('below'),
++                'above_species': above_sp, 'below_species': below_sp,
++                'length': r.get('length'), 'weight': weight, 'ratio': ratio,
+                 'summary': r.get('summary', False)}
+         if (r.get('from_pt') is None) != (r.get('to_pt') is None):
+             raise SpecError('%s: give "from_pt" and "to_pt" together' % where)
+@@ -1206,7 +1292,7 @@ def load_spec_v2(data, path=None):
+     out = {'format': 2, 'name': data.get('name') or (Path(path).stem if path else 'figure'), 'source': data.get('source'), 'drawing': drawing_options(data.get('drawing')),
+            'style': style, 'rows': rows, 'panels': panels, 'species': species, 'species_by_id': by_id,
+            'arrows': all_arrows, 'reaction_arrows': reaction_arrows, 'numbers': numbers,
+-           'colors': resolve_colors(colors_raw, species), 'colors_raw': colors_raw, 'raw': data}
++           'colors': resolve_colors(colors_raw, species + [s for ra in reaction_arrows for s in (ra['above_species'] + ra['below_species'])]), 'colors_raw': colors_raw, 'raw': data}
+     _assign_numbers(out)
+     return out
+ 
+@@ -1425,7 +1511,10 @@ def auto_pair_notes(spec):
+ 
+ def stereo_sources(spec):
+     """Original mapped SMILES, independent of resolved coordinates and chosen wedges."""
+-    species = spec['species_by_id'].values()
++    species = list(spec['species_by_id'].values()) + [
++        s for ra in spec.get('reaction_arrows', [])
++        for s in (ra.get('above_species') or []) + (ra.get('below_species') or [])
++    ]
+     return {sp['id']: sp.get('smiles_written', sp['smiles']) for sp in species}
+ 
+ 
+@@ -1486,6 +1575,39 @@ def _assemble(spec, lay):
+             'projections': [sp['projection'] for key in panel['species']
+                             for sp in [spec['species_by_id'][pid + '.' + key]] if sp.get('projection')],
+             'angle_exceptions': dict(panel['angle_exceptions'])})
++    arrow_sp_lay = lay.get('arrow_species') or {}
++    if arrow_sp_lay.get('species'):
++        a_atoms, a_bonds = [], []
++        for sp in arrow_sp_lay['species']:
++            xy = arrow_sp_lay['xy'][sp['id']]
++            key = sp['key']
++            for a in sp['graph']['atoms']:
++                mp = a['map']
++                kind = atom_kind(sp, a)
++                el = a['symbol'] if kind == 'atom' else (sp['abbrev'][mp]['element'] or 'C') if kind == 'abbrev' else 'C'
++                q = a['charge'] if kind == 'atom' else (sp['abbrev'][mp]['charge'] if kind == 'abbrev' else 0)
++                circled, ion = charge_display(spec, sp, a)
++                a_atoms.append({'ref': ref_text('_arrow_species', key, mp), 'el': el, 'label': label_text(sp, a, xy),
++                                'x': round(xy[mp][0], 4), 'y': round(xy[mp][1], 4), 'charge': q,
++                                'circled': circled, 'ion_text': ion,
++                                'number': None, 'color': colors['atom'].get((sp['id'], mp)),
++                                'kind': kind, 'h': a['h'] or 0, 'species': sp['id'],
++                                **iupac_features.atom_fields(sp, a)})
++            for b in sp['graph']['bonds']:
++                ma, mb = sp['graph']['atoms'][b['a']]['map'], sp['graph']['atoms'][b['b']]['map']
++                a_bonds.append({'a': ref_text('_arrow_species', key, ma), 'b': ref_text('_arrow_species', key, mb),
++                                'order': b['order'], 'style': 'plain',
++                                **({'coord': True} if b.get('coord') else {}),
++                                'color': colors['bond'].get((sp['id'], tuple(sorted((ma, mb))))),
++                                'move': None})
++        out_panels.append({
++            'id': '_arrow_species', 'title': None,
++            'atoms': a_atoms, 'bonds': a_bonds, 'curved': [],
++            'hbonds': [], 'lone_pairs': [], 'boxes': [],
++            'texts': [dict(t, x=round(t['x'], 4), y=round(t['y'], 4)) for t in arrow_sp_lay.get('texts', [])],
++            'eta': [], 'pseudobonds': [], 'metal_geometry': [], 'wheland': [], 'projections': [],
++            'angle_exceptions': {},
++        })
+     return {'format': RESOLVED_FORMAT, 'name': spec['name'], 'source': spec.get('source'), 'spec_format': 2,
+             'stereo_sources': stereo_sources(spec),
+             **({'auto_rows': True} if lay.get('auto_rows') else {}),

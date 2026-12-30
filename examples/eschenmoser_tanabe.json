@@ -5,8 +5,16 @@
     "17": "Ar"
   },
   "rows": [
-    ["S1", "S2", "S3"],
-    ["S4", "S5", "P"]
+    [
+      "S1",
+      "S2",
+      "S3"
+    ],
+    [
+      "S4",
+      "S5",
+      "P"
+    ]
   ],
   "expected_stereo": {
     "S2.sub:5": "unspecified",
@@ -103,10 +111,37 @@
     }
   ],
   "reaction_arrows": [
-    ["S1", "S2", ""],
-    ["S2", "S3", "-OH-"],
-    {"from": "S3", "to": "S4", "above": "+H2NNHSO2Ar, H+", "below": "-H2O", "summary": true},
-    ["S4", "S5", "-H2O"],
-    ["S5", "P", "-N2, -ArSO2-"]
+    [
+      "S1",
+      "S2",
+      ""
+    ],
+    [
+      "S2",
+      "S3",
+      "-OH-"
+    ],
+    {
+      "from": "S3",
+      "to": "S4",
+      "above_species": [
+        {
+          "smiles": "[NH2:14][NH:15][S:16](=[O:20])(=[O:21])[*:17]",
+          "suffix": ", H+"
+        }
+      ],
+      "below": "-H2O",
+      "summary": true
+    },
+    [
+      "S4",
+      "S5",
+      "-H2O"
+    ],
+    [
+      "S5",
+      "P",
+      "-N2, -ArSO2-"
+    ]
   ]
 }

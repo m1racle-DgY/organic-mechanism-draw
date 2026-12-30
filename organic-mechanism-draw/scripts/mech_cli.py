@@ -51,12 +51,16 @@ def _resolve_rdraw_dir(cache_dir: str | None) -> Path:
 
 def _is_patched(rdraw_dir: Path) -> bool:
     mol_lay = rdraw_dir / "skills" / "reaction-draw" / "scripts" / "molecule_layout.py"
+    spec_d = rdraw_dir / "skills" / "reaction-draw" / "scripts" / "spec_data.py"
     compat = rdraw_dir / "skills" / "reaction-draw" / "scripts" / "octet" / "chemdraw_compat.py"
-    if not mol_lay.is_file() or not compat.is_file():
+    octet_d = rdraw_dir / "skills" / "reaction-draw" / "scripts" / "octet" / "octet_draw.py"
+    if not all(p.is_file() for p in (mol_lay, spec_d, compat, octet_d)):
         return False
     return (
         "_is_all_linear" in mol_lay.read_text(encoding="utf-8")
+        and "_parse_arrow_species" in spec_d.read_text(encoding="utf-8")
         and "flipped_abbrevs" in compat.read_text(encoding="utf-8")
+        and "_TRAILING_CHARGE_RE" in octet_d.read_text(encoding="utf-8")
     )
 
 
@@ -108,6 +112,11 @@ def do_setup(rdraw_dir: Path) -> dict:
         else:
             if not PATCH_FILE.is_file():
                 raise RuntimeError(f"Missing patch file: {PATCH_FILE}")
+            # Reset tracked files first so upgrading from an older patch applies cleanly
+            subprocess.run(
+                ["git", "-C", str(rdraw_dir), "checkout", "--", "."],
+                capture_output=True, text=True,
+            )
             ap = subprocess.run(
                 ["git", "-C", str(rdraw_dir), "apply", "--whitespace=nowarn", str(PATCH_FILE)],
                 capture_output=True, text=True,
